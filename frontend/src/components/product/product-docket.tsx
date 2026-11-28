@@ -42,11 +42,11 @@ export async function ProductDocket({
       <div className="border-b-2 border-sign bg-card">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2 sm:px-6 lg:px-8">
           <Link
-            href="/#goods"
+            href="/products"
             className="inline-flex min-h-11 items-center gap-2 font-mono text-eyebrow font-medium uppercase tracking-label text-muted-foreground transition-colors hover:text-brand"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
-            Goods board
+            All products
           </Link>
           <span
             aria-hidden="true"
@@ -181,9 +181,9 @@ export async function ProductDocket({
         </Suspense>
 
         <div className="mt-14 flex flex-wrap gap-3">
-          <Link href="/#goods" className={actionClass}>
+          <Link href="/products" className={actionClass}>
             <ArrowLeft className="size-4" aria-hidden="true" />
-            Back to live goods
+            Back to all products
           </Link>
         </div>
       </div>

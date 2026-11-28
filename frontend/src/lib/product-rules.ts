@@ -305,3 +305,190 @@ export function productFormValuesFromProduct(
     images: (product.images ?? []).join("\n"),
   };
 }
+
+// --- Storefront listing ---------------------------------------------------
+// These rules mirror listFilters in validators/product.validator.js. Invalid
+// values are dropped here so they never reach the API and never become a 422.
+const MAX_STOREFRONT_PAGE = 10000;
+const PRICE_PATTERN = /^(?:\d+|\d*\.\d+)$/;
+const WHOLE_NUMBER_PATTERN = /^\d+$/;
+
+export interface StorefrontProductFilters {
+  q?: string;
+  category?: string;
+  // Price filters stay strings until they reach the API. express-validator
+  // owns toFloat(), and "0" must survive the same way it does on a raw query.
+  minPrice?: string;
+  maxPrice?: string;
+  inStock?: "true" | "false";
+  sort: ProductSort;
+  page: number;
+  limit: number;
+}
+
+export interface ParsedStorefrontFilters {
+  filters: StorefrontProductFilters;
+  query: string;
+  invalidKeys: string[];
+}
+
+export function parseStorefrontProductFilters(
+  searchParams: Record<string, string | string[] | undefined>,
+): ParsedStorefrontFilters {
+  const invalidKeys: string[] = [];
+  const invalid = (key: string) => {
+    if (!invalidKeys.includes(key)) invalidKeys.push(key);
+  };
+  const single = (key: string): string | undefined => {
+    const value = searchParams[key];
+    if (Array.isArray(value)) {
+      invalid(key);
+      return undefined;
+    }
+    return typeof value === "string" ? value : undefined;
+  };
+
+  const filters: StorefrontProductFilters = {
+    sort: "newest",
+    page: 1,
+    limit: PRODUCT_PAGE_SIZE,
+  };
+
+  const q = single("q")?.trim();
+  if (q) {
+    if (q.length >= 2 && q.length <= 100) filters.q = q;
+    else invalid("q");
+  }
+
+  const category = single("category")?.trim();
+  if (category) {
+    if (isProductId(category)) filters.category = category;
+    else invalid("category");
+  }
+
+  const minPrice = single("minPrice")?.trim();
+  if (minPrice) {
+    if (PRICE_PATTERN.test(minPrice) && Number.isFinite(Number(minPrice))) {
+      filters.minPrice = minPrice;
+    } else {
+      invalid("minPrice");
+    }
+  }
+
+  const maxPrice = single("maxPrice")?.trim();
+  if (maxPrice) {
+    if (PRICE_PATTERN.test(maxPrice) && Number.isFinite(Number(maxPrice))) {
+      filters.maxPrice = maxPrice;
+    } else {
+      invalid("maxPrice");
+    }
+  }
+
+  if (
+    filters.minPrice !== undefined &&
+    filters.maxPrice !== undefined &&
+    Number(filters.maxPrice) < Number(filters.minPrice)
+  ) {
+    invalid("minPrice");
+    invalid("maxPrice");
+    delete filters.minPrice;
+    delete filters.maxPrice;
+  }
+
+  const inStock = single("inStock")?.trim();
+  if (inStock) {
+    if (inStock === "true" || inStock === "false") filters.inStock = inStock;
+    else invalid("inStock");
+  }
+
+  const sort = single("sort")?.trim();
+  if (sort) {
+    if ((PRODUCT_SORTS as readonly string[]).includes(sort)) {
+      filters.sort = sort as ProductSort;
+    } else {
+      invalid("sort");
+    }
+  }
+
+  const page = single("page")?.trim();
+  if (page) {
+    const value = Number(page);
+    if (
+      WHOLE_NUMBER_PATTERN.test(page) &&
+      Number.isInteger(value) &&
+      value >= 1 &&
+      value <= MAX_STOREFRONT_PAGE
+    ) {
+      filters.page = value;
+    } else {
+      invalid("page");
+    }
+  }
+
+  const limit = single("limit")?.trim();
+  if (limit) {
+    const value = Number(limit);
+    if (
+      WHOLE_NUMBER_PATTERN.test(limit) &&
+      Number.isInteger(value) &&
+      value >= 1 &&
+      value <= 50
+    ) {
+      filters.limit = value;
+    } else {
+      invalid("limit");
+    }
+  }
+
+  return {
+    filters,
+    query: buildStorefrontProductQuery(filters),
+    invalidKeys,
+  };
+}
+
+function buildStorefrontProductQuery(
+  filters: StorefrontProductFilters,
+): string {
+  const params = new URLSearchParams();
+  params.set("page", String(filters.page));
+  params.set("limit", String(filters.limit));
+  params.set("sort", filters.sort);
+  if (filters.q) params.set("q", filters.q);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.minPrice !== undefined) params.set("minPrice", filters.minPrice);
+  if (filters.maxPrice !== undefined) params.set("maxPrice", filters.maxPrice);
+  if (filters.inStock) params.set("inStock", filters.inStock);
+  return params.toString();
+}
+
+export function buildProductsHref(
+  filters: StorefrontProductFilters,
+  page: number,
+): string {
+  const params = new URLSearchParams();
+  if (filters.q) params.set("q", filters.q);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.minPrice !== undefined) params.set("minPrice", filters.minPrice);
+  if (filters.maxPrice !== undefined) params.set("maxPrice", filters.maxPrice);
+  if (filters.inStock) params.set("inStock", filters.inStock);
+  params.set("sort", filters.sort);
+  params.set("limit", String(filters.limit));
+  params.set("page", String(page));
+  return `/products?${params.toString()}`;
+}
+
+export function hasStorefrontFilters(
+  filters: StorefrontProductFilters,
+): boolean {
+  return Boolean(
+    filters.q ||
+      filters.category ||
+      filters.minPrice !== undefined ||
+      filters.maxPrice !== undefined ||
+      filters.inStock ||
+      filters.sort !== "newest" ||
+      filters.page !== 1 ||
+      filters.limit !== PRODUCT_PAGE_SIZE,
+  );
+}

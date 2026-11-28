@@ -5,6 +5,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { getCurrentUser } from "@/lib/session";
 
 const sections = [
+  { href: "/products", label: "Products" },
   { href: "#goods", label: "Goods" },
   { href: "#departments", label: "Departments" },
 ];
@@ -28,7 +29,7 @@ export function SiteHeader() {
         </Link>
 
         <nav
-          aria-label="On this page"
+          aria-label="Main"
           className="order-3 flex w-full items-center gap-1 border-t border-sign-foreground/30 pt-1 sm:order-2 sm:w-auto sm:border-t-0 sm:pt-0"
         >
           {sections.map((section) => (
